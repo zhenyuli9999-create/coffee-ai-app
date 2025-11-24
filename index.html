@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 咖啡师 Pro - 智能冲煮方案</title>
+    <style>
+        /* --- 1. 全局样式与变量 --- */
+        :root {
+            --primary-dark: #2C1810; /* 深咖啡色 */
+            --primary-light: #8B5A2B; /* 浅焙色 */
+            --accent: #D4AF37; /* 金色点缀 */
+            --bg-gradient: linear-gradient(135deg, #fdfbf7 0%, #f3e7e0 100%);
+            --card-bg: rgba(255, 255, 255, 0.95);
+            --shadow: 0 8px 20px rgba(44, 24, 16, 0.08);
+            --radius: 16px;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #e0e0e0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            color: var(--primary-dark);
+        }
+
+        /* --- 2. 手机外壳容器 --- */
+        #app-container {
+            width: 375px;
+            height: 700px; /*稍微加长以容纳更多内容*/
+            background: var(--bg-gradient);
+            border-radius: 35px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.2), 0 0 0 8px #1a1a1a;
+            overflow: hidden; /* 隐藏溢出 */
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 顶部状态栏模拟 */
+        .status-bar {
+            height: 44px;
+            background: transparent;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 20px;
+            font-size: 12px;
+            font-weight: bold;
+            z-index: 20;
+        }
+
+        /* --- 3. 页面通用样式 --- */
+        .page {
+            flex: 1;
+            overflow-y: auto; /* 允许内容滚动 */
+            padding: 20px;
+            padding-bottom: 80px; /* 底部留白 */
+            display: none;
+            animation: slideUp 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+        }
+        .page.active { display: block; }
+
+        /* 隐藏滚动条但允许滚动 */
+        .page::-webkit-scrollbar { width: 0; background: transparent; }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        h2 { font-size: 22px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+        h3 { margin: 0 0 5px 0; font-size: 18px; }
+        p { margin: 0; color: #666; font-size: 14px; line-height: 1.5; }
+
+        /* --- 4. 组件样式 --- */
+        .btn {
+            background: var(--primary-dark);
+            color: white;
+            border: none;
+            padding: 16px;
+            width: 100%;
+            border-radius: var(--radius);
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(44, 24, 16, 0.3);
+            transition: transform 0.2s, background 0.3s;
+            margin-top: 20px;
+        }
+        .btn:active { transform: scale(0.98); }
+        .btn-outline {
+            background: transparent;
+            border: 2px solid var(--primary-dark);
+            color: var(--primary-dark);
+            box-shadow: none;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: var(--radius);
+            padding: 20px;
+            box-shadow: var(--shadow);
+            margin-bottom: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        /* 图片上传区域 */
+        .upload-area {
+            border: 2px dashed #ccc;
+            border-radius: var(--radius);
+            height: 200px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            background: #f9f9f9;
+            overflow: hidden;
+            position: relative;
+            transition: border-color 0.3s;
+        }
+        .upload-area:hover { border-color: var(--primary-light); background: #fffcf5; }
+        
+        /* 图片预览 */
+        #image-preview {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+
+        /* 扫描线动画 */
+        .scan-line {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: var(--accent);
+            box-shadow: 0 0 10px var(--accent);
+            display: none;
+            animation: scan 1.5s linear infinite;
+        }
+        @keyframes scan { 0% { top: 0; } 100% { top: 100%; } }
+
+        /* 标签 */
+        .tags { display: flex; gap: 8px; margin: 10px 0; }
+        .tag {
+            font-size: 12px; padding: 4px 10px; border-radius: 20px;
+            background: #eee; color: #555; font-weight: 500;
+        }
+        .tag.highlight { background: var(--primary-light); color: white; }
+
+        /* 雷达条 */
+        .radar-item { display: flex; align-items: center; margin-bottom: 8px; font-size: 13px; }
+        .radar-label { width: 50px; color: #888; }
+        .radar-track { flex: 1; height: 8px; background: #eee; border-radius: 4px; overflow: hidden; }
+        .radar-val { height: 100%; background: linear-gradient(90deg, var(--primary-light), var(--primary-dark)); width: 0; transition: width 1s ease-out; }
+
+        /* 表单选择 */
+        select {
+            width: 100%; padding: 12px; margin-bottom: 15px;
+            border: 1px solid #ddd; border-radius: 10px;
+            background: white; font-size: 14px; outline: none;
+        }
+
+        /* 底部导航 */
+        .nav-bar {
+            position: absolute; bottom: 0; width: 100%;
+            background: white; height: 70px;
+            display: flex; justify-content: space-around; align-items: center;
+            border-top: 1px solid #eee;
+            padding-bottom: 10px; z-index: 10;
+        }
+        .nav-item {
+            display: flex; flex-direction: column; align-items: center;
+            font-size: 10px; color: #999; cursor: pointer;
+        }
+        .nav-item.active { color: var(--primary-dark); }
+        .nav-icon { font-size: 24px; margin-bottom: 4px; }
+
+        /* 加载遮罩 */
+        #loading-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.9); z-index: 50;
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            display: none;
+        }
+        .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid #eee; border-top-color: var(--primary-dark);
+            border-radius: 50%; animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+    </style>
+</head>
+<body>
+
+    <div id="app-container">
+        <!-- 状态栏 -->
+        <div class="status-bar">
+            <span>16:42</span>
+            <span>📶 5G &nbsp; 🔋 85%</span>
+        </div>
+
+        <!-- 1. 首页 -->
+        <div id="page-home" class="page active">
+            <div style="padding: 40px 0 20px 0;">
+                <h1 style="font-size: 32px; margin: 0;">早安,</h1>
+                <p style="font-size: 16px; color: var(--primary-light);">想要一杯完美的咖啡吗？</p>
+            </div>
+
+            <div class="card" onclick="goPage('page-identify')" style="cursor: pointer;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <h3>☕️ 咖啡豆识别</h3>
+                        <p>拍照分析豆种与烘焙度</p>
+                    </div>
+                    <span style="font-size: 40px;">📷</span>
+                </div>
+            </div>
+
+            <div class="card" onclick="goPage('page-recommend')" style="cursor: pointer;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <h3>🧠 智能推荐</h3>
+                        <p>根据心情定制专属风味</p>
+                    </div>
+                    <span style="font-size: 40px;">✨</span>
+                </div>
+            </div>
+
+            <div style="margin-top: 20px;">
+                <h3 style="font-size: 16px; margin-bottom: 10px;">历史记录</h3>
+                <div class="card" style="padding: 15px; display: flex; gap: 15px; align-items: center;">
+                    <div style="width: 50px; height: 50px; background: #ddd; border-radius: 10px; display: flex; align-items: center; justify-content: center;">☕️</div>
+                    <div>
+                        <div style="font-weight: bold;">耶加雪菲 · 水洗</div>
+                        <div style="font-size: 12px; color: #999;">昨日 14:30</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. 识别页 (支持真实上传) -->
+        <div id="page-identify" class="page">
+            <h2>📷 咖啡豆识别</h2>
+            
+            <input type="file" id="real-file-input" accept="image/*" style="display: none;" onchange="handleFileSelect(this)">
+            
+            <div class="upload-area" onclick="document.getElementById('real-file-input').click()">
+                <div id="upload-placeholder" style="text-align: center;">
+                    <div style="font-size: 40px; color: #ccc; margin-bottom: 10px;">➕</div>
+                    <p>点击拍摄或上传图片</p>
+                </div>
+                <img id="image-preview" src="" alt="Preview">
+                <div id="scan-effect" class="scan-line"></div>
+            </div>
+
+            <div style="margin-top: 20px; text-align: center;">
+                <p style="font-size: 12px; color: #999; margin-bottom: 10px;">AI 模型准备就绪 (v4.2.0)</p>
+                <button class="btn" onclick="startAnalysis()">开始 AI 分析</button>
+            </div>
+        </div>
+
+        <!-- 3. 结果详情页 -->
+        <div id="page-result" class="page">
+            <h2>📊 分析报告</h2>
+            
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: start;">
+                    <div>
+                        <h3 id="res-name" style="color: var(--primary-dark); font-size: 24px;">识别中...</h3>
+                        <p id="res-origin">产地信息加载中</p>
+                    </div>
+                    <div style="background: var(--accent); color: white; padding: 5px 10px; border-radius: 8px; font-weight: bold; font-size: 12px;">AI 置信度 98%</div>
+                </div>
+
+                <div class="tags" id="res-tags">
+                    <!-- 动态生成标签 -->
+                </div>
+
+                <hr style="border: 0; border-top: 1px solid #eee; margin: 15px 0;">
+
+                <h4 style="margin-bottom: 10px;">风味雷达</h4>
+                <div id="radar-container">
+                    <!-- 动态插入雷达条 -->
+                </div>
+            </div>
+
+            <button class="btn" onclick="generateBrewing()">生成冲煮方案</button>
+        </div>
+
+        <!-- 4. 推荐页 -->
+        <div id="page-recommend" class="page">
+            <h2>🧠 个性化推荐</h2>
+            <div class="card">
+                <label>📅 您现在的心情?</label>
+                <select id="mood-select">
+                    <option value="normal">平静放松</option>
+                    <option value="tired">疲惫困倦 (需要提神)</option>
+                    <option value="excited">开心激动</option>
+                    <option value="anxious">有点焦虑</option>
+                </select>
+
+                <label>👅 口味偏好?</label>
+                <select id="taste-select">
+                    <option value="fruity">偏爱果酸 / 花香</option>
+                    <option value="nutty">偏爱坚果 / 巧克力</option>
+                    <option value="balanced">均衡口感</option>
+                    <option value="bitter">醇厚 / 偏苦</option>
+                </select>
+            </div>
+            <button class="btn" onclick="makeRecommendation()">AI 智能匹配</button>
+        </div>
+
+        <!-- 5. 冲煮参数页 -->
+        <div id="page-brewing" class="page">
+            <h2>⚙️ 最佳冲煮参数</h2>
+            
+            <div class="card" style="background: #fffbf0; border: 1px solid var(--accent);">
+                <div style="text-align: center; margin-bottom: 20px;">
+                    <h3 id="brew-coffee-name">咖啡名</h3>
+                    <span class="tag highlight">AI 优化配方</span>
+                </div>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <!-- 参数卡片 -->
+                    <div style="background: white; padding: 15px; border-radius: 10px; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+                        <div style="font-size: 24px;">🌡️</div>
+                        <div style="font-size: 12px; color: #888; margin: 5px 0;">水温</div>
+                        <strong id="brew-temp" style="color: var(--primary-dark); font-size: 18px;">--</strong>
+                    </div>
+                    <div style="background: white; padding: 15px; border-radius: 10px; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+                        <div style="font-size: 24px;">⚖️</div>
+                        <div style="font-size: 12px; color: #888; margin: 5px 0;">粉水比</div>
+                        <strong id="brew-ratio" style="color: var(--primary-dark); font-size: 18px;">--</strong>
+                    </div>
+                    <div style="background: white; padding: 15px; border-radius: 10px; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+                        <div style="font-size: 24px;">🌪️</div>
+                        <div style="font-size: 12px; color: #888; margin: 5px 0;">研磨度</div>
+                        <strong id="brew-grind" style="color: var(--primary-dark); font-size: 18px;">--</strong>
+                    </div>
+                    <div style="background: white; padding: 15px; border-radius: 10px; text-align: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+                        <div style="font-size: 24px;">⏱️</div>
+                        <div style="font-size: 12px; color: #888; margin: 5px 0;">总时间</div>
+                        <strong id="brew-time" style="color: var(--primary-dark); font-size: 18px;">--</strong>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 20px; padding: 10px; background: white; border-radius: 10px;">
+                    <div style="font-size: 14px; font-weight: bold; margin-bottom: 5px;">💡 注水指引:</div>
+                    <p id="brew-guide" style="font-size: 13px;">加载中...</p>
+                </div>
+            </div>
+
+            <button class="btn btn-outline" onclick="alert('计时器功能将在演示版2.0中开放')">⏱ 开始计时引导</button>
+            <button class="btn" onclick="goPage('page-home')">完成并返回</button>
+        </div>
+
+        <!-- 加载动画遮罩 -->
+        <div id="loading-overlay">
+            <div class="spinner"></div>
+            <p style="margin-top: 15px; font-weight: bold;">AI 正在提取特征...</p>
+            <p style="font-size: 12px; color: #999;">正在连接云端风味数据库</p>
+        </div>
+
+        <!-- 底部导航 -->
+        <div class="nav-bar">
+            <div class="nav-item active" onclick="goPage('page-home')">
+                <span class="nav-icon">🏠</span>
+                <span>首页</span>
+            </div>
+            <div class="nav-item" onclick="goPage('page-identify')">
+                <span class="nav-icon">📷</span>
+                <span>识别</span>
+            </div>
+            <div class="nav-item" onclick="goPage('page-recommend')">
+                <span class="nav-icon">👤</span>
+                <span>我的</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* --- 本地数据库 (模拟后端) --- */
+        const coffeeDB = [
+            {
+                id: 'yirgacheffe',
+                name: '耶加雪菲 (Yirgacheffe)',
+                origin: '埃塞俄比亚 · G1等级',
+                tags: ['水洗处理', '浅中烘焙', '花香'],
+                radar: { sour: 85, sweet: 75, bitter: 15, body: 40, aroma: 95 },
+                brewing: { temp: '91-93°C', ratio: '1:16', grind: '中细研磨', time: '2:15', guide: '建议三段式注水。前段慢注激发花香，中段平稳保留果酸，尾段快冲避免杂味。' }
+            },
+            {
+                id: 'mandheling',
+                name: '黄金曼特宁 (Mandheling)',
+                origin: '印度尼西亚 · 苏门答腊',
+                tags: ['湿刨法', '深烘焙', '药草香'],
+                radar: { sour: 20, sweet: 60, bitter: 80, body: 90, aroma: 70 },
+                brewing: { temp: '86-88°C', ratio: '1:14', grind: '中研磨', time: '2:00', guide: '适合使用Kono滤杯。采用点滴注水法，水流要粗且低，增加醇厚度，降低苦涩感。' }
+            },
+            {
+                id: 'geisha',
+                name: '巴拿马 · 瑰夏 (Geisha)',
+                origin: '巴拿马 · 翡翠庄园',
+                tags: ['日晒处理', '浅烘焙', '热带水果'],
+                radar: { sour: 80, sweet: 90, bitter: 10, body: 50, aroma: 98 },
+                brewing: { temp: '90-92°C', ratio: '1:15', grind: '中细研磨', time: '2:30', guide: '建议闷蒸时间延长至40秒。水流需柔和，充分释放其复杂的果香和茉莉花香。' }
+            },
+            {
+                id: 'bluemountain',
+                name: '蓝山 No.1 (Blue Mountain)',
+                origin: '牙买加 · 克里夫顿庄园',
+                tags: ['水洗处理', '中深烘焙', '均衡'],
+                radar: { sour: 40, sweet: 70, bitter: 40, body: 80, aroma: 75 },
+                brewing: { temp: '88-90°C', ratio: '1:15', grind: '中研磨', time: '2:10', guide: '追求极致的平衡感。中心注水画圈，保持粉层水位稳定，不要让粉床干涸。' }
+            },
+            {
+                id: 'espresso',
+                name: '经典意式拼配 (Espresso Blend)',
+                origin: '多产区拼配',
+                tags: ['混合处理', '深烘焙', '坚果/黑巧'],
+                radar: { sour: 10, sweet: 50, bitter: 85, body: 95, aroma: 60 },
+                brewing: { temp: '92°C', ratio: '1:2 (粉液)', grind: '极细研磨', time: '25s', guide: '此参数为意式浓缩机参数。若手冲，建议降温至85度，快速通过，取其坚果香气。' }
+            }
+        ];
+
+        let currentCoffee = null; // 当前选中的咖啡数据
+
+        /* --- 页面导航逻辑 --- */
+        function goPage(pageId) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById(pageId).classList.add('active');
+            
+            // 简单的底部导航高亮逻辑
+            const navs = document.querySelectorAll('.nav-item');
+            navs.forEach(n => n.classList.remove('active'));
+            if(pageId.includes('home')) navs[0].classList.add('active');
+            if(pageId.includes('identify')) navs[1].classList.add('active');
+            if(pageId.includes('recommend')) navs[2].classList.add('active');
+        }
+
+        /* --- 1. 真实图片上传逻辑 --- */
+        function handleFileSelect(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById('image-preview');
+                    img.src = e.target.result;
+                    img.style.display = 'block';
+                    document.getElementById('upload-placeholder').style.display = 'none';
+                    // 停止之前的动画（如果有）重置
+                    const scan = document.getElementById('scan-effect');
+                    scan.style.display = 'none'; 
+                }
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        /* --- 2. 模拟AI分析过程 --- */
+        function startAnalysis() {
+            const input = document.getElementById('real-file-input');
+            if(!input.files || !input.files[0]) {
+                alert("请先上传一张咖啡豆照片！");
+                return;
+            }
+
+            // 1. 启动扫描特效
+            document.getElementById('scan-effect').style.display = 'block';
+            
+            // 2. 延迟显示加载层
+            setTimeout(() => {
+                document.getElementById('loading-overlay').style.display = 'flex';
+                document.querySelector('#loading-overlay p').innerText = "正在分析豆粒大小与色泽...";
+            }, 1000);
+
+            // 3. 模拟完成，随机选择一个结果
+            setTimeout(() => {
+                document.getElementById('scan-effect').style.display = 'none';
+                document.getElementById('loading-overlay').style.display = 'none';
+                
+                // 随机从数据库选一个 (除了意式拼配，因为那个长得不像豆子)
+                const randomIdx = Math.floor(Math.random() * 4); 
+                currentCoffee = coffeeDB[randomIdx];
+                
+                renderResultPage(currentCoffee);
+                goPage('page-result');
+            }, 3000); // 总共3秒等待
+        }
+
+        /* --- 3. 渲染结果页 --- */
+        function renderResultPage(data) {
+            document.getElementById('res-name').innerText = data.name;
+            document.getElementById('res-origin').innerText = data.origin;
+            
+            // 渲染标签
+            const tagContainer = document.getElementById('res-tags');
+            tagContainer.innerHTML = '';
+            data.tags.forEach((tag, index) => {
+                const span = document.createElement('span');
+                span.className = index === 0 ? 'tag highlight' : 'tag';
+                span.innerText = tag;
+                tagContainer.appendChild(span);
+            });
+
+            // 渲染雷达图 (CSS动画条)
+            const radarContainer = document.getElementById('radar-container');
+            radarContainer.innerHTML = '';
+            const map = { sour: '酸度', sweet: '甜度', bitter: '苦度', body: '醇厚', aroma: '香气' };
+            
+            for(let key in map) {
+                const val = data.radar[key];
+                const div = document.createElement('div');
+                div.className = 'radar-item';
+                div.innerHTML = `
+                    <div class="radar-label">${map[key]}</div>
+                    <div class="radar-track">
+                        <div class="radar-val" style="width: 0%"></div>
+                    </div>
+                `;
+                radarContainer.appendChild(div);
+                // 延时加动画
+                setTimeout(() => {
+                    div.querySelector('.radar-val').style.width = val + '%';
+                }, 100);
+            }
+        }
+
+        /* --- 4. 生成冲煮方案 --- */
+        function generateBrewing() {
+            if(!currentCoffee) return;
+            
+            document.getElementById('loading-overlay').style.display = 'flex';
+            document.querySelector('#loading-overlay p').innerText = "正在生成 AI 萃取曲线...";
+
+            setTimeout(() => {
+                document.getElementById('loading-overlay').style.display = 'none';
+                renderBrewingPage(currentCoffee);
+                goPage('page-brewing');
+            }, 1500);
+        }
+
+        function renderBrewingPage(data) {
+            document.getElementById('brew-coffee-name').innerText = data.name;
+            document.getElementById('brew-temp').innerText = data.brewing.temp;
+            document.getElementById('brew-ratio').innerText = data.brewing.ratio;
+            document.getElementById('brew-grind').innerText = data.brewing.grind;
+            document.getElementById('brew-time').innerText = data.brewing.time;
+            document.getElementById('brew-guide').innerText = data.brewing.guide;
+        }
+
+        /* --- 5. 个性化推荐逻辑 --- */
+        function makeRecommendation() {
+            const mood = document.getElementById('mood-select').value;
+            const taste = document.getElementById('taste-select').value;
+
+            document.getElementById('loading-overlay').style.display = 'flex';
+            document.querySelector('#loading-overlay p').innerText = "正在匹配您的口味偏好...";
+
+            setTimeout(() => {
+                document.getElementById('loading-overlay').style.display = 'none';
+                
+                // 简单推荐逻辑
+                if (taste === 'fruity') currentCoffee = coffeeDB[0]; // 耶加
+                else if (taste === 'bitter' || mood === 'tired') currentCoffee = coffeeDB[1]; // 曼特宁
+                else if (taste === 'nutty') currentCoffee = coffeeDB[4]; // 拼配
+                else if (taste === 'balanced') currentCoffee = coffeeDB[3]; // 蓝山
+                else currentCoffee = coffeeDB[2]; // 瑰夏 (默认高级)
+
+                renderBrewingPage(currentCoffee);
+                goPage('page-brewing');
+            }, 2000);
+        }
+    </script>
+</body>
+</html>
